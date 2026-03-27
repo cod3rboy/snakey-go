@@ -2,6 +2,7 @@ package math
 
 import (
 	"math/rand"
+	"slices"
 
 	"github.com/cod3rboy/snakey-go/common"
 )
@@ -35,13 +36,7 @@ func (p Point) IsBadCollision(points []Point) bool {
 		return true
 	}
 
-	for _, sp := range points {
-		if sp == p {
-			return true
-		}
-	}
-
-	return false
+	return slices.Contains(points, p)
 }
 
 func RandomPosition() Point {

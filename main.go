@@ -115,7 +115,7 @@ func main() {
 		),
 	)
 
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		world.AddEntity(entity.NewFood())
 	}
 
