@@ -2,6 +2,7 @@ package entity
 
 import (
 	"image/color"
+	"slices"
 
 	"github.com/cod3rboy/snakey-go/common"
 	"github.com/cod3rboy/snakey-go/math"
@@ -37,6 +38,13 @@ func (p *Player) Update(worldView WorldView) bool {
 			grow = true
 			food.Respawn()
 			break
+		}
+	}
+
+	for _, entity := range worldView.GetEntities(TagEnemy) {
+		enemy := entity.(*Enemy)
+		if slices.Contains(enemy.body, newHead) {
+			return true
 		}
 	}
 
