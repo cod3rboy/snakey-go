@@ -2,39 +2,26 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"image/color"
+	"log"
+	"time"
+
+	"github.com/cod3rboy/snakey-go/common"
+	"github.com/cod3rboy/snakey-go/entity"
+	"github.com/cod3rboy/snakey-go/game"
+	"github.com/cod3rboy/snakey-go/math"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/examples/resources/fonts"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
-	"github.com/hajimehoshi/ebiten/v2/vector"
-	"image/color"
-	"log"
-	"math/rand"
-	"time"
 )
 
 var (
-	dirUp           = Point{x: 0, y: -1}
-	dirDown         = Point{x: 0, y: 1}
-	dirLeft         = Point{x: -1, y: 0}
-	dirRight        = Point{x: 1, y: 0}
 	mplusFaceSource *text.GoTextFaceSource
 )
 
-const (
-	gameSpeed    = time.Second / 6
-	screenWidth  = 640
-	screenHeight = 480
-	gridSize     = 20
-)
-
-type Point struct {
-	x, y int
-}
-
 type Game struct {
-	snake      []Point
-	food       Point
-	direction  Point
+	world      *game.World
 	lastUpdate time.Time
 	gameOver   bool
 }
@@ -44,90 +31,42 @@ func (g *Game) Update() error {
 		return nil
 	}
 
+	playerRaw, ok := g.world.GetFirstEntity("player")
+	if !ok {
+		return errors.New("entity player was not found")
+	}
+	player := playerRaw.(*entity.Player)
+
 	if ebiten.IsKeyPressed(ebiten.KeyW) {
-		g.direction = dirUp
+		player.SetDirection(math.DirUp)
 	} else if ebiten.IsKeyPressed(ebiten.KeyS) {
-		g.direction = dirDown
+		player.SetDirection(math.DirDown)
 	} else if ebiten.IsKeyPressed(ebiten.KeyA) {
-		g.direction = dirLeft
+		player.SetDirection(math.DirLeft)
 	} else if ebiten.IsKeyPressed(ebiten.KeyD) {
-		g.direction = dirRight
+		player.SetDirection(math.DirRight)
 	}
 
-	if time.Since(g.lastUpdate) < gameSpeed {
+	if time.Since(g.lastUpdate) < common.GameSpeed {
 		return nil
 	}
 
 	g.lastUpdate = time.Now()
 
-	g.updateSnake(&g.snake, g.direction)
-	return nil
-}
-
-func (g *Game) updateSnake(snake *[]Point, direction Point) {
-	head := (*snake)[0]
-	newHead := Point{
-		x: head.x + direction.x,
-		y: head.y + direction.y,
-	}
-
-	if g.isCollision(newHead, *snake) {
-		g.gameOver = true
-		return
-	}
-
-	if newHead == g.food {
-		*snake = append(
-			[]Point{newHead},
-			*snake...,
-		)
-		g.spawnFood()
-	} else {
-		*snake = append(
-			[]Point{newHead},
-			(*snake)[:len(*snake)-1]...,
-		)
-	}
-}
-
-func (g *Game) isCollision(p Point, snake []Point) bool {
-	if p.x < 0 || p.y < 0 ||
-		p.x >= screenWidth/gridSize ||
-		p.y >= screenHeight/gridSize {
-		return true
-	}
-
-	for _, sp := range snake {
-		if sp == p {
-			return true
+	for _, entity := range g.world.Entities() {
+		if entity.Update(g.world) {
+			g.gameOver = true
+			return nil
 		}
 	}
 
-	return false
+	return nil
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
-	for _, p := range g.snake {
-		vector.DrawFilledRect(
-			screen,
-			float32(p.x*gridSize),
-			float32(p.y*gridSize),
-			gridSize,
-			gridSize,
-			color.White,
-			true,
-		)
+	for _, entity := range g.world.Entities() {
+		entity.Draw(screen)
 	}
-
-	vector.DrawFilledRect(
-		screen,
-		float32(g.food.x*gridSize),
-		float32(g.food.y*gridSize),
-		gridSize,
-		gridSize,
-		color.RGBA{255, 0, 0, 255},
-		true,
-	)
 
 	if g.gameOver {
 		face := &text.GoTextFace{
@@ -142,7 +81,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		)
 
 		op := &text.DrawOptions{}
-		op.GeoM.Translate(screenWidth/2-w/2, screenHeight/2-h/2)
+		op.GeoM.Translate(common.ScreenWidth/2-w/2, common.ScreenHeight/2-h/2)
 		op.ColorScale.ScaleWithColor(color.White)
 		text.Draw(
 			screen,
@@ -153,13 +92,8 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	}
 }
 
-func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) { return screenWidth, screenHeight }
-
-func (g *Game) spawnFood() {
-	g.food = Point{
-		rand.Intn(screenWidth / gridSize),
-		rand.Intn(screenHeight / gridSize),
-	}
+func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
+	return common.ScreenWidth, common.ScreenHeight
 }
 
 func main() {
@@ -170,17 +104,26 @@ func main() {
 		log.Fatal(err)
 	}
 	mplusFaceSource = s
+	world := game.NewWorld()
+	world.AddEntity(
+		entity.NewPlayer(
+			math.Point{
+				X: common.ScreenWidth / common.GridSize / 2,
+				Y: common.ScreenHeight / common.GridSize / 2,
+			},
+			math.DirRight,
+		),
+	)
 
-	g := &Game{
-		snake: []Point{
-			{x: screenWidth / gridSize / 2, y: screenHeight / gridSize / 2},
-		},
-		direction: Point{x: 1, y: 0},
+	for i := 0; i < 10; i++ {
+		world.AddEntity(entity.NewFood())
 	}
 
-	g.spawnFood()
+	g := &Game{
+		world: world,
+	}
 
-	ebiten.SetWindowSize(screenWidth, screenHeight)
+	ebiten.SetWindowSize(common.ScreenWidth, common.ScreenHeight)
 	ebiten.SetWindowTitle("Snake")
 
 	if err := ebiten.RunGame(g); err != nil {
